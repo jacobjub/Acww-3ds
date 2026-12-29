@@ -24,7 +24,7 @@ class Run:
 if __name__=="__main__":
     R=[Run(p) for p in sys.argv[1:3]]; same=tot=0; w=[0,0]
     for x in sys.argv[3:]:
-        f,p=x.split("="); _,S=syms(p); a,z=S["scenes"]; z//=3; mem=[(b,zlib.decompress(d)) for b,d in pickle.load(open(os.path.join(H,"..","build",f"state_{f}.bin"),"rb"))[4]]
+        f,p=x.split("="); _,S=syms(p); a,z=S["scenes"]; n_sc=round(z/463000) or 1; z//=n_sc; mem=[(b,zlib.decompress(d)) for b,d in pickle.load(open(os.path.join(H,"..","build",f"state_{f}.bin"),"rb"))[4]]
         d=[next(m[a+i*z-b:a+i*z-b+z] for b,m in mem if b<=a<b+len(m)) for i in range(3)]
         for i in range(3):
             for j in range(3):

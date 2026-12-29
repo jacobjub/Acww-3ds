@@ -15,26 +15,42 @@ static float dist(const struct Vertex *a, const struct Vertex *b) // how far apa
     return x * x + y * y + w * w;
 }
 
-// A steady beat. The game means to make a picture every `every` refreshes, but some come a refresh sooner or later. Shown as they come, the
-// movement would jerk; so each is due one beat after the one before, unless that is off by more than a refresh, or three times in a row.
+// A steady beat. The game means to make a picture every `every` refreshes, but some come a refresh sooner or later, and in a busy town one
+// takes three or four refreshes until it can be shown. Each is due one beat after the one before, and as long after its coming as the slowest
+// of late needed (`need`). One that would be late moves the beat back at once; it moves forward again, by one refresh, after 40 with time to spare.
 u32 tween_pace(struct Pace *p, u32 came, u32 every, u32 *gap)
 {
     u32 raw = came - p->came, beat = every < 1 ? 1 : every > 4 ? 4 : every;
     raw = raw > 4 ? 4 : raw;
     if (raw > beat && p->raw > beat) // it cannot keep up: go by what it does
         beat = raw < p->raw ? raw : p->raw;
-    u32 want = came + (beat > 2 ? 2 : 1), due = p->due + beat;
+    u32 least = beat > 2 ? 2 : 1, most = beat > 2 ? 5 : beat * 2, need = p->need;
+    need = need < least ? least : need > most ? most : need;
+    u32 want = came + need, due = p->due + beat;
     s32 off = (s32)(due - want);
-    p->off = off ? p->off + 1 : 0;
-    if (off < -1 || off > 1 || p->off > 2) {
+    p->slack = off > 0 ? p->slack + 1 : 0;
+    if (off < 0 || off > 3) {
         due = want;
-        p->off = 0;
+        p->slack = 0;
+    } else if (p->slack >= 40) {
+        due--;
+        p->slack = 0;
     }
     p->came = came;
     p->raw = raw;
     p->due = due;
     *gap = beat;
     return due;
+}
+void tween_took(struct Pace *p, u32 took)
+{
+    p->high = took > p->high ? took : p->high;
+    if (took > p->need)
+        p->need = took;
+    if (++p->n >= 60) { // the slowest of the last 60
+        p->need = p->high;
+        p->high = p->n = 0;
+    }
 }
 
 // How the camera moved: the one 4x4 matrix that takes every still thing from where it is to where it was. Weighted least squares over

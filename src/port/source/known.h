@@ -720,4 +720,6 @@ static const u32 known[][3] = {
     {0x021058B0, 0xE5812000, 0x0}, // inside a house
     {0x021058B4, 0xE5810000, 0x0}, // inside a house
     {0x021058B8, 0xE5810000, 0x0}, // inside a house
+    {0x02064ACB, 0x22006002, 0x0}, // the start of a new day
+    {0x02064AD1, 0x1C086002, 0x0}, // the start of a new day
 };

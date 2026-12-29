@@ -649,7 +649,7 @@ static void tools_step(u32 player)
 // ------------------------------------------------------------- keeping it up to date, a little per picture
 static u32 version;        // of `base`
 static int stage;          // 0-63 reading the ground, 64 the buildings, 65-256 drawing, 257+ resting
-static bool shown, sky, built;
+static bool shown, sky, built, on_foot; // on_foot: in the town or a room, not in a menu; there may be someone talking
 static int asked = -1; // a place just touched; -2 = none, so the label goes
 bool ui_sky(void) { return sky; }
 static s32 me_x = -1, me_y;
@@ -660,6 +660,7 @@ bool ui_update(void)
     const u8 *io = core_io();
     u32 b = *(const u32 *)(io + 0x1000), player = PLAYER;
     bool walking = player - 0x02000000 < 0x3FFF00 && (b & 7) == 1 && !(io[0x305] >> 7);
+    on_foot = walking;
     // The game draws every third refresh and moves everything one step per picture. Menus feel slow that way: every second one there.
     volatile u32 *every = &R32(0x020DC520);
     bool menu = built && !walking && player - 0x02000000 < 0x3FFF00;
@@ -855,6 +856,7 @@ void sky_shadows(void) // on the game's thread, before each shadow the game draw
     }
 }
 
+enum { BTN_B = 1 << 1, BTN_R = 1 << 8, BTN_L = 1 << 9, BTN_X = 1 << 10, BTN_Y = 1 << 11 };
 u32 ui_touch(u32 touch, u32 *buttons) // once per frame
 {
     static u32 held, keep, key;
@@ -903,11 +905,32 @@ u32 ui_touch(u32 touch, u32 *buttons) // once per frame
     static u32 pad_was;
     u32 pad = *buttons >> 16 & 15, hit = pad & ~pad_was;
     pad_was = pad;
+    // On foot: B runs, Y picks up, X opens the Items. The game does the first two both with B, but runs with L as well, and that picks nothing
+    // up. Elsewhere B is the game's (back), X closes the Items and Y is the map, which was on X. A button keeps its meaning until it is let go:
+    // whoever runs into a talk or a menu must not have pressed "back" there.
+    static u32 was, b_is, y_is;
+    u32 now = *buttons & (BTN_B | BTN_X | BTN_Y), fresh = now & ~was;
+    was = now;
+    bool talk = *(const u32 *)core_io() >> 10 & 1 || (PLAYER - 0x02000000 < 0x3FFF00 && R32(PLAYER + 0x7EC) == 0x10);
+    if (fresh & BTN_B)
+        b_is = on_foot && !talk ? BTN_L : BTN_B;
+    if (fresh & BTN_Y)
+        y_is = on_foot ? BTN_B : BTN_X;
+    *buttons = (*buttons & ~(BTN_B | BTN_X | BTN_Y)) | (now & BTN_Y ? y_is : 0) | (now & BTN_X ? BTN_Y : 0);
+    // In a room the game's X is the camera, and nobody runs there: L and R do that.
+    static u32 side_was, side_is;
+    u32 side = *buttons & (BTN_L | BTN_R);
+    if (side & ~side_was)
+        side_is = on_foot && !OUTDOORS; // also while `talk`: the camera counts as that, and the same button ends it
+    side_was = side;
+    if (side && side_is)
+        *buttons = (*buttons & ~side) | BTN_X;
+    *buttons |= now & BTN_B ? b_is : 0;
     static u32 stick_was;
     u32 stick = *buttons >> 12 & 15, push = stick & ~stick_was; // the C-stick: left, right, up, down
     stick_was = stick;
     *buttons &= 0xFFF;
-    if (!shown || *(const u32 *)core_io() >> 10 & 1 || (PLAYER - 0x02000000 < 0x3FFF00 && R32(PLAYER + 0x7EC) == 0x10))
+    if (!shown || talk)
         *buttons |= pad << 4;
     else if (hit & 12)
         sky = hit & 4 && !sky;

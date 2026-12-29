@@ -27,16 +27,19 @@ struct Shot {
     float ring, ring_was; // a round wipe's hole now and before; none if below 0
     u32 ring_color;
     const struct Scene *was; // the 3D picture before, to fill in from
-    volatile bool todo;      // the drawing thread has not prepared it yet
+    volatile bool todo, flat; // not prepared yet; its 2D pictures have not even been fetched from `flat`
+    u32 came;
     bool big[3];             // planes to enlarge
     u32 horizon;                        // the colour behind the town
     struct Fog fog;
     bool world, a_on_top, front, ui, tween, sky; // sky: engine B's picture is wanted above the town
 };
-static struct Shot shots[2];
-// All under `lock`. A new picture is `coming` until the drawing thread takes it at its time (`at`). With a second core a thread of its own
+#define SHOTS 3
+static struct Shot shots[SHOTS];
+// All under `lock`. New pictures wait in `line` until the drawing thread takes them at their time (`at`). With a second core a thread of its own
 // prepares it meanwhile, behind the drawing thread, which goes on moving the one before: it used to do both and came too late for the screen.
-static int shown_shot = -1, coming = -1;
+static int shown_shot = -1, line[SHOTS - 1], n_line;
+static struct Pace pace;
 static volatile int busy_shot = -1, chip_shot = -1; // what the drawing thread is reading; what the graphics chip may still be reading
 static LightLock lock;
 static LightEvent let_go, prepared, to_do;
@@ -46,11 +49,13 @@ bool spare_on;
 LightLock cache_lock;
 static volatile bool stop, holding, parked;
 static Thread painter, preparer;
-static volatile u32 vblanks;
+// Counted by the graphics library as the refresh comes in. Up to build 32 a thread on the game's core counted: the drawing thread, woken by
+// the same refresh on another core, could read the number before it had been raised, and drew the same moment twice.
+#define vblanks C3D_FrameCounter(0)
 static u16 xs[256]; // the 2D pictures are made in plain memory, then enlarged into textures
 static u32 ys[256];
-static u32 *flat[3], *had[2][3]; // the new picture; what each texture was made from
-static bool filled[2][3];
+static u32 *flat[3], *had[SHOTS][3]; // the new picture; what each texture was made from
+static bool filled[SHOTS][3];
 static float pan; // looking up: 0 = the town, 1 = the sky; the drawing thread's
 static C3D_Tex panel; // 512x256; the bottom screen's own picture
 static u32 panel_xs[UI_W], ys_panel[UI_H];
@@ -58,6 +63,7 @@ struct VideoStats video_stats;
 
 // ---- Textures: converted once and kept until the game changes the data they came from ----
 #define N_TEX 256
+#define OLD_LOOK 0xFFFFFFFFu // key of one that is only kept for pictures already made
 static struct Tex { u32 key, palette, version, hash, used; bool live; C3D_Tex t; } cache[N_TEX];
 static u32 frame_no;
 #define TEX_AT 0x06800000u // banks A-D, then E with the palettes
@@ -150,13 +156,25 @@ static C3D_Tex *tex_get(u32 teximage, u32 palette)
         struct Tex *c = &cache[i];
         if (c->live && c->key == key && c->palette == palette) {
             t = c;
-            break;
+            if (c->version == core_tex_version)
+                break;
+            continue; // it may have changed: then a free place is wanted as well
+        }
+        if (c->live && c->key == OLD_LOOK && c->used + SHOTS + 1 <= frame_no) {
+            C3D_TexDelete(&c->t);
+            c->live = false;
         }
         if (!oldest || !c->live || (oldest->live && c->used < oldest->used))
             oldest = c;
     }
-    if (!t && oldest->live && oldest->used + 3 > frame_no)
+    if (!t && oldest->live && oldest->used + SHOTS + 1 > frame_no)
         return NULL; // all of them may still be on the screen
+    u32 h = 0;
+    bool looked = t && t->version != core_tex_version;
+    if (looked && (h = tex_hash(key, palette)) != t->hash && t->used + SHOTS + 1 > frame_no && !oldest->live) {
+        t->key = OLD_LOOK; // pictures still waiting for their time need it as it was: the new one gets a place of its own
+        t = NULL;
+    }
     bool fresh = !t;
     if (fresh) {
         t = oldest;
@@ -164,7 +182,7 @@ static C3D_Tex *tex_get(u32 teximage, u32 palette)
             C3D_TexDelete(&t->t);
         t->live = C3D_TexInit(&t->t, 8 << (key >> 20 & 7), 8 << (key >> 23 & 7), GPU_RGBA8);
         for (int i = 0; !t->live && i < N_TEX; i++) // out of memory: drop everything not used this frame
-            if (cache[i].live && cache[i].used + 3 <= frame_no) { // older ones may still be on the screen
+            if (cache[i].live && cache[i].used + SHOTS + 1 <= frame_no) { // older ones may still be on the screen
                 C3D_TexDelete(&cache[i].t);
                 cache[i].live = false;
             }
@@ -176,7 +194,8 @@ static C3D_Tex *tex_get(u32 teximage, u32 palette)
     }
     t->used = frame_no;
     if (fresh || t->version != core_tex_version) {
-        u32 h = tex_hash(key, palette);
+        if (!looked)
+            h = tex_hash(key, palette);
         if (fresh || h != t->hash) {
             tex_convert(key, palette, t->t.data);
             cache_begin();
@@ -380,6 +399,9 @@ static void prepare(int n)
     for (int i = 0; i < 3; i++)
         if (p->big[i])
             enlarge(n, i);
+    __sync_synchronize();
+    p->flat = false;
+    LightEvent_Signal(&prepared);
     video_stats.big += svcGetSystemTick() - t;
     if (p->world && p->top) {
         tween_edges((struct Scene *)p->top); // before the pieces are looked up
@@ -395,18 +417,27 @@ void video_draw(const struct Scene *s)
     static const struct Scene *was;
     static u32 last_at;
     u64 t0 = svcGetSystemTick();
-    u32 came = vblanks;
-    LightLock_Lock(&lock);
-    int last = coming;
-    LightLock_Unlock(&lock);
-    for (int i = 0; last >= 0 && shots[last].todo && i < 10; i++) // it still needs `flat` and the picture before
+    static int last = -1;
+    for (int i = 0; last >= 0 && shots[last].flat && i < 10; i++) // it still needs `flat`
         LightEvent_WaitTimeout(&prepared, 20000000);
-    LightLock_Lock(&lock);
-    if (coming >= 0) // its time has come, whatever the clock says: the other one is needed now
-        shown_shot = coming;
-    coming = -1;
-    int next = shown_shot == 0;
-    LightLock_Unlock(&lock);
+    int next = 0;
+    for (int i = 0;; i++) { // a place for this one: normally there is one
+        LightLock_Lock(&lock);
+        bool full = n_line == SHOTS - 1;
+        if (full && (i >= 20 || (i >= 4 && !shots[line[0]].todo))) { // its time has come, whatever the clock says
+            shown_shot = line[0];
+            line[0] = line[1];
+            n_line--;
+            full = false;
+        }
+        for (next = 0; next == shown_shot || (n_line && next == line[0]);)
+            next++;
+        LightLock_Unlock(&lock);
+        if (!full)
+            break;
+        LightEvent_WaitTimeout(&let_go, 10000000);
+    }
+    u32 came = vblanks;
     for (int i = 0; busy_shot == next && i < 10; i++) // still being drawn; this call writes over it, and the game over its corners
         LightEvent_WaitTimeout(&let_go, 5000000);
     struct Shot *p = &shots[next];
@@ -473,16 +504,23 @@ void video_draw(const struct Scene *s)
     p->gap = p->gap < 1 ? 1 : p->gap > 4 ? 4 : p->gap;
     last_at = now;
     p->at = now;
-    static struct Pace pace;
-    if (spare_on)
+    p->came = came;
+    if (spare_on) {
+        u32 before = pace.due;
         p->at = tween_pace(&pace, came, *(volatile u32 *)0x020DC520, &p->gap);
+        LightLock_Lock(&lock); // the one before moves until this one takes over, if it has not begun
+        if (n_line && (s32)(before - vblanks) > 0 && p->at - before - 1 < 6)
+            shots[line[n_line - 1]].gap = p->at - before;
+        LightLock_Unlock(&lock);
+        video_stats.lead += p->at - came;
+    }
     video_stats.held += hold;
     if (!spare_on)
         prepare(next); // on one core there is nothing to gain from leaving it to the drawing thread
     LightEvent_Clear(&prepared);
     LightLock_Lock(&lock);
-    p->todo = spare_on;
-    coming = next;
+    p->todo = p->flat = spare_on;
+    line[n_line++] = last = next;
     LightLock_Unlock(&lock);
     LightEvent_Signal(&to_do);
     u64 t3 = svcGetSystemTick();
@@ -493,11 +531,11 @@ void video_draw(const struct Scene *s)
 }
 
 #define RISE 1.5f // how far the town goes down for the sky, in halves of the screen
-static void paint(struct Shot *p)
+static void paint(struct Shot *p, u32 now)
 {
     n_extra = 0;
-    s32 age = vblanks - p->at; // below 0 if it had to come early
-    float part = age < 0 ? 0 : age < (s32)p->gap ? (float)age / p->gap : 1;
+    s32 age = now - p->at, gap = p->gap; // age: below 0 if it had to come early
+    float part = age < 0 ? 0 : age < gap ? (float)age / gap : 1;
     float to = p->sky && ui_sky() ? 1 : 0;
     pan = !p->sky ? 0 : to > pan ? (pan + 0.045f > 1 ? 1 : pan + 0.045f) : (pan - 0.045f < 0 ? 0 : pan - 0.045f); // a third of a second
     float down = -RISE * pan * pan * (3 - 2 * pan);
@@ -561,20 +599,30 @@ static void prepare_thread(void *arg)
     while (!stop) {
         LightEvent_WaitTimeout(&to_do, 100000000);
         LightLock_Lock(&lock);
-        int n = coming;
+        int n = -1;
+        for (int i = n_line; i--;) // the oldest
+            if (shots[line[i]].todo)
+                n = line[i];
         LightLock_Unlock(&lock);
-        if (n < 0 || !shots[n].todo)
+        if (n < 0)
             continue;
         prepare(n);
         __sync_synchronize();
+        LightLock_Lock(&lock);
         shots[n].todo = false;
+        u32 took = vblanks - shots[n].came + 1; // the refresh after this one can have it
+        tween_took(&pace, took);
+        LightLock_Unlock(&lock);
+        video_stats.slowest = took > video_stats.slowest ? took : video_stats.slowest;
         LightEvent_Signal(&prepared);
+        LightEvent_Signal(&to_do); // there may be another
     }
 }
 
 static void paint_thread(void *arg)
 {
     (void)arg;
+    u32 painted_at = vblanks;
     while (!stop) {
         if (holding) {
             svcSleepThread(50000000); // the chip finishes the last picture and shows it
@@ -587,16 +635,21 @@ static void paint_thread(void *arg)
         C3D_FrameBegin(C3D_FRAME_SYNCDRAW); // the next vblank, once the chip has finished the last picture
         u64 t0 = svcGetSystemTick();
         LightLock_Lock(&lock);
-        if (coming >= 0 && !shots[coming].todo && (s32)(vblanks - shots[coming].at) >= 0) {
-            shown_shot = coming;
-            coming = -1;
-            video_stats.late += vblanks != shots[shown_shot].at;
+        u32 now = vblanks;
+        while (n_line && !shots[line[0]].todo && (s32)(now - shots[line[0]].at) >= 0) {
+            shown_shot = line[0];
+            line[0] = line[1];
+            n_line--;
+            video_stats.late += now != shots[shown_shot].at;
         }
+        if (now - painted_at > 1 && now - painted_at < 60)
+            video_stats.missed += now - painted_at - 1;
+        painted_at = now;
         int n = shown_shot;
         busy_shot = chip_shot = n; // the chip has finished the one before
         LightLock_Unlock(&lock);
         if (n >= 0)
-            paint(&shots[n]);
+            paint(&shots[n], now);
         u64 t1 = svcGetSystemTick();
         LightLock_Lock(&lock);
         busy_shot = -1;
@@ -605,14 +658,16 @@ static void paint_thread(void *arg)
         cache_begin();
         C3D_FrameEnd(0);
         cache_end();
+        u32 chip = C3D_GetDrawingTime() * 1000; // of the one before, in us
+        video_stats.chip = chip > video_stats.chip ? chip : video_stats.chip;
+        u32 took = (svcGetSystemTick() - t0) / 268;
+        video_stats.longest = took > video_stats.longest ? took : video_stats.longest;
         if (n >= 0) {
             video_stats.paint += t1 - t0;
             video_stats.painted++;
         }
     }
 }
-
-void video_vblank(void) { vblanks++; }
 
 Thread spare_core(ThreadFunc f, void *arg, size_t stack, int prio, int *core)
 {
@@ -657,7 +712,7 @@ bool video_init(void)
     BufInfo_Add(b, vbo, sizeof *vbo, 3, 0x210);
     C3D_AlphaTest(true, GPU_GREATER, 0);
     C3D_AlphaBlend(GPU_BLEND_ADD, GPU_BLEND_ADD, GPU_SRC_ALPHA, GPU_ONE_MINUS_SRC_ALPHA, GPU_ONE, GPU_ONE_MINUS_SRC_ALPHA);
-    for (int k = 0; k < 2; k++) {
+    for (int k = 0; k < SHOTS; k++) {
         if (!(shots[k].from = malloc(GX_VERTICES * sizeof(struct Place))))
             return false;
         for (int i = 0; i < 3; i++) {

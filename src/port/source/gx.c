@@ -2,7 +2,7 @@
 // space, one list per drawn frame. Drawing them is the platform's job. Freestanding, like core.c.
 #include "gx.h"
 
-static struct Scene scenes[3];
+static struct Scene scenes[4]; // one on the screen, two waiting for their time, one being made
 static struct Scene *cur = &scenes[0];
 struct Scene *volatile gx_ready; // last complete scene; stays untouched until the next one is complete
 
@@ -247,7 +247,7 @@ static void swap(u32 v)
     cur->swap = v;
     gx_ready = cur;
     plat_scene(cur);
-    cur = cur == &scenes[2] ? &scenes[0] : cur + 1;
+    cur = cur == &scenes[3] ? &scenes[0] : cur + 1;
     cur->n_vertex = cur->n_index = cur->n_batch = cur->dropped = cur->n_piece = 0;
 }
 

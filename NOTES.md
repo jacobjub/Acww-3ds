@@ -282,3 +282,34 @@ Build 14 boots on the console and gets into the game; sound works.
 - Bench Nook without the part-time job: poke 021D9558 = 0 before going in (k1 -> j3).
 - A stack is not a plantable item (02043C28); buried it is an ordinary item. Not run: giving stacks to animals, in letters, in drawers, at the other shops; anything on the console.
 - A save with stacks must not be opened with build 30 or older, or on a DS: they do not know these items.
+
+## Build 32 (2026-12-29): Nookington's without a visitor
+- Shop data at 021ED104: +0 Bells of trade (capped at the next limit), +56..59 day/month/year/flag of the rebuild, +5A bits 9-10 = level 0-3. Limits 25,000 / 90,000 / 240,000 (020AE8D0).
+- 020AE888 = level the shop should have. From 2 to 3 it also asked 020AE638 (flag 7 of 021D7350: someone from another town bought something), used nowhere else. core.c makes the branch at 020AE8B2 a nop. Compared over 28 level/total pairs: only (2, 240000) changes. The check runs after each sale (020AE778).
+- Bench: shop32.sh (sale takes the total to 240,000, rebuild set for two days later), shop32b.sh / day32.sh (save, start on 18 June: Nookington's stands, inside works). The level 2 and the total were poked in; the town's shop had been Nook's Cranny.
+- known.h: 2 more places (02064ACB, 02064AD1), at the start of a new day; 721 in all. No bench run before had changed the date between save and load.
+
+## Build 33 (2026-12-29): against microstutter
+- User on a recent build: "a decent amount of microsuttering". No log from build 24 or later seen; worked out from build 23's log. A picture was due 2 refreshes after its coming, but in the busy town 2D (10-14 ms) + preparing (25-38 ms) takes 3-4, so it came late, stood still for a refresh and jumped. tools/pacetest.py never tried pictures that late.
+- `tween_pace` now plans by the slowest of the last 60 pictures (`tween_took`), 1-5 refreshes; back at once when late, forward by one refresh after 40 with time to spare. A picture that has not begun is stretched to meet the next.
+- video.c: 3 shots instead of 2 and up to two waiting in `line`; 4 scenes in gx.c; the game waits only until `flat` is read, not until all is prepared. Graphics memory 24 -> 28 MiB. A texture that changes while waiting pictures use it gets a place of its own (`OLD_LOOK`).
+- `vblanks` = C3D_FrameCounter(0): it was counted by a thread on core 0, so the drawing thread on core 2 could read it too early and draw one moment twice. From reading the code; not observed.
+- tools/pacesim.py <old elf> <new elf> (real tween_pace, model of the queue, times of build 23's log): busy town 65% uneven steps -> 0, town 5% -> 0, a 20 ms spike now and then 10% -> 0, game late 1 in 20: 13% -> 1.6%. The price: a picture is shown up to 2 refreshes (33 ms) later in busy places.
+- Not fixed, only measured: refreshes with no new drawing at all (shown 44-58 instead of 60 in busy spots in build 23's log). New log line: "refreshes missed n; shown after n, slowest ready after n; longest drawing us, chip us". If "missed" stays high: work out the corners before C3D_FrameBegin into a second vbo, so that processor and chip work side by side.
+- Bench: chain33.sh 0 caught; tween_match same in 18 of 18. video.c itself runs only on the console.
+
+## Build 34 (2026-12-29): the user's buttons
+- Asked for: Y picks up, B runs, X opens the Items, A confirms. Done in `ui_touch` (ui.c); `core_buttons` stays what is really held (fruit.c's R uses it).
+- The game itself: B picks up on the press and runs while held; L and R run just as fast and pick nothing up; Y opens/closes the Items, X the map; B closes both.
+- Now on foot (`on_foot`, not talking): B = the game's L, Y = the game's B, X = the game's Y. In a menu: B = B, X = Y, Y = the game's X (map). While talking B and Y are the game's B. A button keeps its meaning until let go, so running into a talk does not skip text.
+- Holding Y also runs, as the game's B does. The small round "Y" in the corner of the game's own Items menu still says Y, and the game's texts still name the old buttons.
+- After a touch in the Items menu the first button press only switches from stylus to buttons (as on the DS).
+- Bench (core34; bench keys are the real buttons, so scripts from before press X for the Items now): q0-q1 (orange dropped), qY/qBY pick it up, qB/qL do not; wd1c-wd22 flowers, weeds, clover (ground square 021E489C poked); m1-m3 menus; c1-c3 message with B held / pressed; hi, h0-h3 indoors. 0 caught.
+- Includes build 33's picture timing.
+
+## Build 35 (2026-12-29): the camera in rooms
+- Build 34 took the game's X (camera in a room: press, tilt to turn, press again) off the buttons. In rooms L and R are the game's X now; B and Y end it too. The camera counts as +7EC == 10h like a talk, so the rule must not ask for `talk`. The hint at the top right still shows X.
+- Nobody runs in a room, with the game's own buttons either (B, L and Y give the same speed).
+- The "indoors" runs named under build 34 (hi, h0-h3) were outdoors: `hi` walks out by itself; in1 (hi, UP and A at the door) is inside.
+- Bench: build/final35.sh does chain and all button checks (~5 min). PEEK must not read 04000000 (stops the bench).
+- Build 35 on the console: the user says the buttons "feel good"; the sky view works (photo). Stutter not commented on. Sunset tint by hour checked with DATE= on the bench: 17:30 orange, 18:30 crimson/purple, 21:30 dark blue.

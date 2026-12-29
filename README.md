@@ -10,7 +10,24 @@ Not made, approved or supported by Nintendo.
 - Top screen in full widescreen, with extra pictures drawn between the game's own 20 a second
 - Touch panel with map, items and save; Circle Pad for walking; up on the +Control Pad looks at the sky
 - Tools page: four tools on the C-stick
+- Nookington's without a visitor from another town
 - Fruit stacks up to 9 (keep a copy of your save: a save with stacks does not work in the original game)
+
+Everything that differs from the original game: [docs/CHANGES.md](docs/CHANGES.md).
+
+## Controls
+| Button | Walking around | In menus |
+|---|---|---|
+| Circle Pad | Walk | Move the cursor |
+| A | Talk, confirm, use tool | Confirm |
+| B | Run | Back |
+| X | Open Items | Close Items |
+| Y | Pick up | Map |
+| L / R | Run outdoors, camera in rooms | As in the original |
+| C-stick | Outdoors: take out a tool | |
+| +Control Pad up | Look at the sky | Move the cursor |
+
+START+SELECT leaves the game.
 
 ## Running it
 Needs a New 3DS with Luma3DS and the Homebrew Launcher.

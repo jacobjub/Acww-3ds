@@ -18,9 +18,9 @@
 #define DIR_ "sdmc:/3ds/acww-port/"
 #define ROM_SIZE 0x2000000u
 
-// Ordinary memory takes everything except 12 MiB for graphics: the default split leaves too little for the ROM.
+// Ordinary memory takes everything except 28 MiB for graphics: the default split leaves too little for the ROM.
 extern u32 __ctru_heap_size;
-u32 __ctru_linear_heap_size = 24 << 20;
+u32 __ctru_linear_heap_size = 28 << 20;
 
 static const char *log_name = DIR_ "port.log";
 static FILE *logf_;
@@ -459,7 +459,6 @@ static void frame_thread(void *arg)
     while (!thread_stop) {
         gspWaitForVBlank();
         frames++;
-        video_vblank();
         core_kick = 1;
         LightEvent_Signal(&frame_event);
         save_if_asked();
@@ -530,6 +529,9 @@ static void frame_thread(void *arg)
             u32 m = v.painted != old_v.painted ? v.painted - old_v.painted : 1;
             say("   shown %lu per second, %lu us each, new ones %lu us more (2D %lu); late %lu; every %lu", v.painted - old_v.painted, (u32)((v.paint - old_v.paint) / m / 268),
                 (u32)((v.ready - old_v.ready) / n / 268), (u32)((v.big - old_v.big) / n / 268), v.late - old_v.late, *(volatile u32 *)0x020DC520);
+            say("   refreshes missed %lu; shown after %lu.%lu, slowest ready after %lu; longest drawing %lu us, chip %lu us", v.missed - old_v.missed,
+                (v.lead - old_v.lead) / n, (v.lead - old_v.lead) * 10 / n % 10, v.slowest, v.longest, v.chip);
+            video_stats.slowest = video_stats.longest = video_stats.chip = 0;
             old_v = v;
             old = s;
             old_idle = idle;
@@ -663,7 +665,7 @@ int main(void)
     remove(old);
     rename(log_name, old);
     logf_ = fopen(log_name, "w");
-    say("Wild World port, build 31");
+    say("Wild World port, build 35");
     LightLock_Init(&cache_lock);
     say(spare_on ? "Two processor cores (hold L at the start for one)" : "One processor core");
     say(envIsHomebrew() ? "Started from the Homebrew Launcher" : "Started from the HOME Menu");

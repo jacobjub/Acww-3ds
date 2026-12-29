@@ -1437,6 +1437,9 @@ bool core_load(void)
     for (u32 i = 0; i < sizeof nothing / 4; i++)
         R32(nothing[i]) = 0xE12FFF1E; // bx lr
     fruit_start();
+    // Nookington's: the game also wants a buyer from another town (020AE888). The sales alone are enough here.
+    if (*(volatile u32 *)0x020AE8B0 == 0xD0032800) // cmp r0, #0; beq
+        *(volatile u32 *)0x020AE8B0 = 0x46C02800;
     patch_waits();
     patch_thumb();
     R32(0x0200DCEC) = 0x47904A01; // ldr r2, [pc, #4]; blx r2
