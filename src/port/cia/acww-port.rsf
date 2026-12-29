@@ -1,0 +1,234 @@
+# What the HOME Menu's version may use. For makerom. Memory, flags, kernel version and modules are those that Luma3DS gives programs
+# started from the Homebrew Launcher (sysmodules/loader/source/hbldr.c): without the sound memory ndspInit crashed (dump 22).
+BasicInfo:
+  Title                   : ACWW
+  ProductCode             : CTR-P-ACWP
+  Logo                    : Homebrew
+RomFs:
+  RootPath                : $(ROMFS)
+TitleInfo:
+  Category                : Application
+  UniqueId                : 0xF9AC5
+Option:
+  UseOnSD                 : true
+  FreeProductCode         : true
+  MediaFootPadding        : false
+  EnableCrypt             : false
+  EnableCompress          : true
+AccessControlInfo:
+  CoreVersion             : 2
+  DescVersion             : 2
+  ReleaseKernelMajor      : "02"
+  ReleaseKernelMinor      : "44"
+  UseExtSaveData          : false
+  FileSystemAccess:
+    - CategorySystemApplication
+    - CategoryHardwareCheck
+    - CategoryFileSystemTool
+    - Debug
+    - DirectSdmc
+  IdealProcessor          : 0
+  AffinityMask            : 1
+  Priority                : 16
+  MaxCpu                  : 0
+  HandleTableSize         : 0x200
+  DisableDebug            : false
+  EnableForceDebug        : false
+  CanWriteSharedPage      : true
+  CanUsePrivilegedPriority: false
+  CanUseNonAlphabetAndNumber: false
+  PermitMainFunctionArgument: false
+  CanShareDeviceMemory    : false
+  RunnableOnSleep         : false
+  SpecialMemoryArrange    : false
+  MemoryType              : Application
+  SystemMode              : 64MB
+  SystemModeExt           : 124MB
+  CpuSpeed                : 804MHz
+  EnableL2Cache           : true
+  CanAccessCore2          : true
+  IORegisterMapping:
+    - 1ff00000-1ff7ffff
+    - 1ec00000-1effffff
+  MemoryMapping:
+    - 1f000000-1f5fffff:r
+  SystemCallAccess:
+    N01: 1
+    N02: 2
+    N03: 3
+    N04: 4
+    N05: 5
+    N06: 6
+    N07: 7
+    N08: 8
+    N09: 9
+    N0A: 10
+    N0B: 11
+    N0C: 12
+    N0D: 13
+    N0E: 14
+    N0F: 15
+    N10: 16
+    N11: 17
+    N12: 18
+    N13: 19
+    N14: 20
+    N15: 21
+    N16: 22
+    N17: 23
+    N18: 24
+    N19: 25
+    N1A: 26
+    N1B: 27
+    N1C: 28
+    N1D: 29
+    N1E: 30
+    N1F: 31
+    N20: 32
+    N21: 33
+    N22: 34
+    N23: 35
+    N24: 36
+    N25: 37
+    N26: 38
+    N27: 39
+    N28: 40
+    N29: 41
+    N2A: 42
+    N2B: 43
+    N2C: 44
+    N2D: 45
+    N2E: 46
+    N2F: 47
+    N30: 48
+    N31: 49
+    N32: 50
+    N33: 51
+    N34: 52
+    N35: 53
+    N36: 54
+    N37: 55
+    N38: 56
+    N39: 57
+    N3A: 58
+    N3B: 59
+    N3C: 60
+    N3D: 61
+    N3E: 62
+    N3F: 63
+    N40: 64
+    N41: 65
+    N42: 66
+    N43: 67
+    N44: 68
+    N45: 69
+    N46: 70
+    N47: 71
+    N48: 72
+    N49: 73
+    N4A: 74
+    N4B: 75
+    N4C: 76
+    N4D: 77
+    N4E: 78
+    N4F: 79
+    N50: 80
+    N51: 81
+    N52: 82
+    N53: 83
+    N54: 84
+    N55: 85
+    N56: 86
+    N57: 87
+    N58: 88
+    N59: 89
+    N5A: 90
+    N5B: 91
+    N5C: 92
+    N5D: 93
+    N5E: 94
+    N5F: 95
+    N60: 96
+    N61: 97
+    N62: 98
+    N63: 99
+    N64: 100
+    N65: 101
+    N66: 102
+    N67: 103
+    N68: 104
+    N69: 105
+    N6A: 106
+    N6B: 107
+    N6C: 108
+    N6D: 109
+    N6E: 110
+    N6F: 111
+    N70: 112
+    N71: 113
+    N72: 114
+    N73: 115
+    N74: 116
+    N75: 117
+    N76: 118
+    N77: 119
+    N78: 120
+    N79: 121
+    N7A: 122
+    N7B: 123
+    N7C: 124
+    N7D: 125
+  ServiceAccessControl:
+    - APT:U
+    - ac:u
+    - cfg:u
+    - dsp::DSP
+    - fs:USER
+    - gsp::Gpu
+    - hid:USER
+    - ir:rst
+    - ndm:u
+    - ptm:u
+    - ptm:sysm
+    - err:f
+SystemControlInfo:
+  SaveDataSize            : 0KB
+  RemasterVersion         : 0
+  StackSize               : 0x40000
+  Dependency:
+    m1b: 0x0004013000001b02
+    m1e: 0x0004013000001e02
+    m21: 0x0004013000002102
+    m23: 0x0004013000002302
+    m1f: 0x0004013000001f02
+    m31: 0x0004013000003102
+    m17: 0x0004013000001702
+    m22: 0x0004013000002202
+    m80: 0x0004013000008002
+    m18: 0x0004013000001802
+    m1d: 0x0004013000001d02
+    m27: 0x0004013000002702
+    m16: 0x0004013000001602
+    m42: 0x0004013020004202
+    m1c: 0x0004013000001c02
+    m1a: 0x0004013000001a02
+    m20: 0x0004013000002002
+    m33: 0x0004013000003302
+    m2d: 0x0004013000002d02
+    m2e: 0x0004013000002e02
+    m2f: 0x0004013000002f02
+    m29: 0x0004013000002902
+    m24: 0x0004013000002402
+    m32: 0x0004013000003202
+    m15: 0x0004013000001502
+    m26: 0x0004013000002602
+    m34: 0x0004013000003402
+    m2c: 0x0004013000002c02
+    m2b: 0x0004013000002b02
+    m35: 0x0004013000003502
+    m41: 0x0004013020004102
+    m40: 0x0004013020004002
+    m38: 0x0004013000003802
+    m37: 0x0004013000003702
+    m28: 0x0004013000002802
+    m2a: 0x0004013000002a02

@@ -1,0 +1,22 @@
+; Vertices arrive in DS clip space, but with depth from -w to 0 already (tween_depth). The screens are mounted sideways.
+.fvec texscale, wide
+.constf tilt(0.5, 0.0, 1.0, 0.0039215686)
+.out outpos position
+.out outtex texcoord0
+.out outclr color
+.alias inpos v0
+.alias intex v1
+.alias inclr v2
+.proc main
+    mul r1.x, wide.y, inpos.w
+    add outpos.x, r1.x, inpos.y
+    mul r0.x, wide.x, inpos.x
+    mov outpos.y, -r0.x
+    mov outpos.z, inpos.z
+    mov outpos.w, inpos.w
+    mul r2.xy, texscale.xy, intex.xy
+    add outtex.xy, texscale.zw, r2.xy
+    mov outtex.zw, tilt.yz
+    mul outclr, tilt.wwww, inclr
+    end
+.end

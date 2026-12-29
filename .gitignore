@@ -1,0 +1,21 @@
+# never: the game, saves, anything taken from them
+rom/
+*.nds
+*.sav
+*.cia
+*.dmp
+src/port/cia/logo.png
+src/port/cia/dsicon.png
+# build output and downloaded tools
+build/
+*.o
+*.elf
+*.3dsx
+*.smdh
+src/port/source/shader.shbin
+src/port/source/shader_shbin.*
+tools/pylib/
+tools/pycgfx/
+tools/makerom/
+__pycache__/
+!/release/acww-port.3dsx
